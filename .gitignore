@@ -1,0 +1,4 @@
+*.db
+*.pdf
+__pycache__/
+local/

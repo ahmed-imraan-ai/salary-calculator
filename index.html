@@ -1,0 +1,683 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Salary Calculator</title>
+<style>
+/* ---- tokens ---- */
+:root {
+  color-scheme: light dark;
+  --bg: #f4f3ef; --surface: #fff; --ink: #1b1a18; --muted: #66635b; --faint: #a8a49b; --line: #e6e3dc;
+  --off: #efede8; --accent: #0f766e; --accent-ink: #fff; --accent-soft: #e4f2ef; --neg: #b42318; --warn: #b45309;
+  --s1: .25rem; --s2: .5rem; --s3: .75rem; --s4: 1rem; --s5: 1.5rem; --s6: 2.5rem;
+  --r-sm: 8px; --r-md: 12px; --r-lg: 16px;
+  --fs-xs: .75rem; --fs-sm: .875rem; --fs-md: 1rem; --fs-lg: 1.25rem; --fs-xl: 1.75rem;
+  --shadow: 0 1px 2px rgb(20 20 15 / .04), 0 8px 24px -12px rgb(20 20 15 / .10);
+  --tap: 2.25rem;
+  font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #121211; --surface: #1b1a18; --ink: #edece8; --muted: #a29e95; --faint: #5f5c56; --line: #2c2a27;
+          --off: #242321; --accent: #2dd4bf; --accent-ink: #0b1f1c; --accent-soft: #143430; --neg: #f97066; --warn: #f59e0b;
+          --shadow: none; }
+}
+@media (pointer: coarse) { :root { --tap: 2.75rem } }
+
+/* ---- base ---- */
+* { box-sizing: border-box }
+body { margin: 0; background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased }
+input, select, button { font: inherit; color: inherit }
+input, select { min-height: var(--tap); min-width: 0; padding: 0 var(--s3); background: var(--surface);
+                border: 1px solid var(--line); border-radius: var(--r-sm) }
+button { min-height: var(--tap); padding: 0 var(--s4); background: var(--surface); border: 1px solid var(--line);
+         border-radius: var(--r-sm); cursor: pointer; font-weight: 500 }
+button:hover, input:hover, select:hover { border-color: var(--faint) }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600 }
+.primary:hover { border-color: var(--accent); filter: brightness(1.08) }
+.icon { min-width: var(--tap); padding: 0; border: 0; background: none; color: var(--muted) }
+.icon:hover { color: var(--neg) }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap }
+.neg { color: var(--neg) }
+.hint { margin: var(--s4) 0 0; font-size: var(--fs-sm); color: var(--muted) }
+
+/* ---- header ---- */
+header { position: sticky; top: 0; z-index: 10; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+         gap: var(--s3) var(--s5); padding: var(--s3) clamp(var(--s4), 4vw, var(--s6));
+         background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: saturate(1.4) blur(12px);
+         border-bottom: 1px solid var(--line) }
+.brand { margin: 0; font-size: var(--fs-md); font-weight: 700; letter-spacing: -.01em }
+.monthnav { display: grid; grid-template-columns: auto auto auto; gap: 2px var(--s2); align-items: center; justify-items: center }
+.monthnav input { font-weight: 600 }
+.monthnav button { width: var(--tap); padding: 0; font-size: var(--fs-lg); line-height: 1 }
+.period { grid-column: 1 / -1; font-size: var(--fs-xs); color: var(--muted) }
+.net { justify-self: end; text-align: right; line-height: 1.15 }
+.net small { display: block; font-size: var(--fs-xs); font-weight: 500; color: var(--muted) }
+.net strong { font-size: var(--fs-xl); font-variant-numeric: tabular-nums; letter-spacing: -.02em }
+.cur { margin-right: .25em; font-size: .55em; font-weight: 600; color: var(--muted); letter-spacing: .02em }
+@media (max-width: 640px) {
+  header { grid-template-columns: 1fr auto; grid-template-areas: "brand net" "nav nav" }
+  .brand { grid-area: brand } .net { grid-area: net }
+  .monthnav { grid-area: nav; justify-self: stretch; grid-template-columns: auto 1fr auto }
+  .monthnav input { width: 100% }
+  .net strong { font-size: var(--fs-lg) }
+}
+
+/* ---- layout ---- */
+main { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; gap: var(--s5);
+       max-width: 1240px; margin: 0 auto; padding: var(--s5) clamp(var(--s4), 4vw, var(--s6)) var(--s6) }
+.col { display: grid; gap: var(--s4); min-width: 0 }
+.panel { display: grid; gap: var(--s4) }
+.panel[hidden] { display: none }
+.slip { position: sticky; top: 6.25rem }
+@media (max-width: 960px) { main { grid-template-columns: 1fr } .slip { position: static } }
+.card { min-width: 0; overflow-x: auto; padding: var(--s5); background: var(--surface); border: 1px solid var(--line);
+        border-radius: var(--r-lg); box-shadow: var(--shadow) }
+@media (max-width: 640px) { main { gap: var(--s4); padding-top: var(--s4) } .card { padding: var(--s4) } }
+.card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s2) var(--s3);
+             margin-bottom: var(--s4) }
+.card h2 { margin: 0; font-size: var(--fs-md); font-weight: 650; letter-spacing: -.01em }
+.sub { font-size: var(--fs-sm); color: var(--muted) }
+
+/* tabs */
+.tabs { justify-self: start; display: inline-flex; gap: var(--s1); padding: var(--s1); background: var(--off);
+        border-radius: calc(var(--r-sm) + var(--s1)) }
+.tabs button { border: 0; background: none; color: var(--muted) }
+.tabs button[aria-selected=true] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / .1) }
+
+/* ---- leave calendar ---- */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-bottom: var(--s4) }
+.chip { --c: var(--muted); position: relative; display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--tap);
+        padding: 0 var(--s3); font-size: var(--fs-sm); background: var(--surface); border: 1px solid var(--line);
+        border-radius: 999px; cursor: pointer; user-select: none; transition: background-color .15s, border-color .15s }
+.chip::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: var(--c) }
+.chip input { position: absolute; opacity: 0; pointer-events: none }
+.chip:hover { border-color: var(--c) }
+.chip:has(input:checked), .more.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 14%, var(--surface)); font-weight: 600 }
+.chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px }
+.more { --c: var(--muted); width: auto; min-height: var(--tap); padding: 0 var(--s2) 0 var(--s3); font-size: var(--fs-sm);
+        border-radius: 999px; cursor: pointer }
+.toggle { --c: var(--accent); margin-left: auto }
+.toggle::before { width: .8rem; height: .8rem; border-radius: 3px; background: none; border: 1.5px solid var(--muted) }
+.toggle:has(input:checked)::before { background: var(--accent); border-color: var(--accent) }
+
+.cal { --brush: var(--accent); display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px }
+.dow { padding-bottom: var(--s1); font-size: var(--fs-xs); font-weight: 600; text-align: center; color: var(--muted) }
+.day { --c: transparent; display: flex; flex-direction: column; justify-content: space-between; min-height: 4.5rem;
+       padding: var(--s2); overflow: hidden; text-align: left; font-weight: 400; background: var(--surface);
+       border: 1px solid var(--line); border-radius: var(--r-md);
+       transition: border-color .15s, background-color .15s, box-shadow .15s, transform .1s }
+.day:hover { border-color: var(--brush); box-shadow: inset 0 0 0 1px var(--brush) }
+.day:active { transform: scale(.97) }
+.day .n { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap }
+.day .n small { margin-left: .25em; font-size: var(--fs-xs); font-weight: 500; color: var(--muted) }
+.day .t { overflow: hidden; font-size: var(--fs-xs); line-height: 1.25; color: var(--muted);
+          display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical }
+.day.off { background: var(--off); border-color: transparent }
+.day.off .n { color: var(--muted) }
+.day.leave { background: color-mix(in srgb, var(--c) 20%, var(--surface)); border-color: color-mix(in srgb, var(--c) 50%, transparent) }
+.day.leave .n, .day.leave .t { color: var(--ink) }
+.day.leave .t { font-weight: 600 }
+.day.half { background: linear-gradient(135deg, color-mix(in srgb, var(--c) 24%, var(--surface)) 50%, var(--surface) 50%) }
+.day.today .n { color: var(--accent) }
+@media (max-width: 640px) {
+  .cal { gap: 4px }
+  .day { min-height: 3.25rem; padding: var(--s1) var(--s2); border-radius: var(--r-sm) }
+  .day .t { display: none !important }
+  .day .n small { display: block; margin: 0 }
+}
+
+/* ---- inputs ---- */
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); align-items: end; gap: var(--s4) }
+.f { display: grid; gap: var(--s1); font-size: var(--fs-sm); font-weight: 500; color: var(--muted) }
+.f > input, .f > select { font-size: var(--fs-md); color: var(--ink) }
+.unit { position: relative; display: block }
+.unit input { width: 100%; padding-right: 2.75rem; font-size: var(--fs-md); color: var(--ink); font-variant-numeric: tabular-nums }
+.unit::after { content: attr(data-unit); position: absolute; top: 50%; right: var(--s3); transform: translateY(-50%);
+               font-size: var(--fs-sm); color: var(--muted); pointer-events: none }
+
+.group { display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s4) 0 0; padding: 0; border: 0; min-width: 0 }
+.group legend { width: 100%; margin-bottom: var(--s2); padding: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--muted) }
+.group .chip::before { border-radius: 3px; width: .8rem; height: .8rem; background: none; border: 1.5px solid var(--muted) }
+.group .chip:has(input:checked)::before { background: var(--accent); border-color: var(--accent) }
+.group .chip { --c: var(--accent) }
+
+/* ---- tables ---- */
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums }
+th, td { padding: var(--s2) 0; text-align: left; vertical-align: middle; font-weight: 400; border-bottom: 1px solid var(--line) }
+th { font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted) }
+th + th, td + td { padding-left: var(--s3) }
+td.sub { font-size: var(--fs-sm) }
+tr.total td { font-weight: 650; border-bottom: 0; padding-bottom: var(--s3) }
+tr.sec td { padding-top: var(--s4); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted) }
+tfoot td { border-bottom: 0; font-weight: 650 }
+td input.amt { width: 100%; max-width: 8rem; text-align: right; font-variant-numeric: tabular-nums }
+td select { max-width: 9rem }
+#policy input { width: 5.75rem; text-align: right; font-variant-numeric: tabular-nums }
+.unit.sm input { padding-right: 1.6rem }
+.unit.sm::after { right: var(--s2) }
+#addLeaveType input[type=number] { flex: 0 1 5.5rem }
+.addrow { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s4) }
+.addrow .grow { flex: 1 1 9rem }
+.addrow input[type=number] { flex: 0 1 8rem }
+
+/* ---- payslip ---- */
+.equation { margin: 0 0 var(--s4); font-size: var(--fs-sm); color: var(--muted) }
+.equation b { color: var(--ink) }
+.netbox { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); margin: var(--s2) 0 0;
+          padding: var(--s3) var(--s4); background: var(--accent-soft); border-radius: var(--r-md) }
+.netbox span { font-weight: 650 }
+.netbox strong { font-size: var(--fs-lg); font-variant-numeric: tabular-nums }
+.leave-sum { margin-top: var(--s5) }
+.warn { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s3);
+        margin-bottom: var(--s4); padding: var(--s3) var(--s4); font-size: var(--fs-sm); border-radius: var(--r-md);
+        background: color-mix(in srgb, var(--warn) 11%, var(--surface)); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent) }
+.empty-state { padding: var(--s5) 0 var(--s3); text-align: center }
+.empty-state h3 { margin: 0 0 var(--s2); font-size: var(--fs-lg) }
+.empty-state p { margin: 0 auto var(--s4); max-width: 22rem; color: var(--muted) }
+.empty { padding: var(--s3) 0; color: var(--muted) }
+
+/* ---- leave balances ---- */
+.balances { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--s4) var(--s5) }
+.bal { --c: var(--muted); display: grid; grid-template-columns: 1fr auto; gap: var(--s1) var(--s2); font-size: var(--fs-sm) }
+.bal .v { color: var(--muted); font-variant-numeric: tabular-nums }
+.bal .v b { color: var(--ink); font-weight: 600 }
+.bal i { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--c) var(--p), var(--off) var(--p)) }
+.bal i.none { visibility: hidden }
+
+/* ---- toast ---- */
+#toast { position: fixed; left: 50%; bottom: var(--s5); z-index: 20; max-width: calc(100% - 2 * var(--s4));
+         padding: var(--s3) var(--s4); font-size: var(--fs-sm); color: var(--bg); background: var(--ink);
+         border-radius: var(--r-md); box-shadow: 0 8px 24px rgb(0 0 0 / .2); opacity: 0; transform: translate(-50%, .5rem);
+         transition: opacity .2s, transform .2s; pointer-events: none }
+#toast.show { opacity: 1; transform: translate(-50%, 0) }
+#toast.error { background: var(--neg); color: #fff }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+</style>
+</head>
+<body>
+<header>
+  <h1 class="brand">Salary Calculator</h1>
+  <div class="monthnav">
+    <button type="button" id="prev" aria-label="Previous month">‹</button>
+    <input type="month" id="month" aria-label="Pay month" required>
+    <button type="button" id="next" aria-label="Next month">›</button>
+    <span class="period" id="period"></span>
+  </div>
+  <div class="net" aria-live="polite"><small>Net pay</small><strong id="net">–</strong></div>
+</header>
+
+<main>
+  <div class="col">
+    <div class="tabs" role="tablist" aria-label="Sections">
+      <button type="button" role="tab" id="tab-period" data-tab="period" aria-controls="panel-period">Pay period</button>
+      <button type="button" role="tab" id="tab-setup" data-tab="setup" aria-controls="panel-setup">Setup</button>
+    </div>
+
+    <div class="panel" id="panel-period" role="tabpanel" aria-labelledby="tab-period">
+      <section class="card">
+        <div class="card-head"><h2>Leave calendar</h2><span class="sub" id="calSub"></span></div>
+        <div class="toolbar">
+          <div id="brush" role="radiogroup" aria-label="Clicking a day marks it as" style="display:contents"></div>
+          <label class="chip toggle"><input type="checkbox" id="half">Half day</label>
+        </div>
+        <div class="cal" id="cal"></div>
+        <p class="hint">Choose a type, then click days to mark them. Click a marked day again to clear it.</p>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Overtime &amp; lateness</h2></div>
+        <div class="fields">
+          <label class="f">Overtime, working days
+            <span class="unit" data-unit="h"><input type="number" id="ot_normal" min="0" step="0.25" inputmode="decimal" placeholder="0"></span></label>
+          <label class="f"><span id="otHolidayLabel">Overtime, weekend &amp; holidays</span>
+            <span class="unit" data-unit="h"><input type="number" id="ot_holiday" min="0" step="0.25" inputmode="decimal" placeholder="0"></span></label>
+          <label class="f">Late
+            <span class="unit" data-unit="min"><input type="number" id="late_min" min="0" step="1" inputmode="numeric" placeholder="0"></span></label>
+        </div>
+        <p class="hint" id="rates"></p>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Leave used</h2><span class="sub" id="balSub"></span></div>
+        <div class="balances" id="balances"></div>
+      </section>
+    </div>
+
+    <div class="panel" id="panel-setup" role="tabpanel" aria-labelledby="tab-setup" hidden>
+      <section class="card" id="rules">
+        <div class="card-head"><h2>Pay rules</h2><span class="sub">Apply to every month</span></div>
+        <div class="fields">
+          <label class="f">Currency
+            <input type="text" data-key="currency" maxlength="8" autocomplete="off"></label>
+          <label class="f">Pay period
+            <select data-key="period_end_day" id="periodEnd"></select></label>
+          <label class="f">Week starts on
+            <select data-key="week_start" id="weekStart"></select></label>
+          <label class="f">Working hours per day
+            <span class="unit" data-unit="h"><input type="number" data-key="hours_per_day" min="0.5" max="24" step="0.5"></span></label>
+          <label class="f">Overtime, working days
+            <span class="unit" data-unit="×"><input type="number" data-key="ot_normal" min="0" max="10" step="0.05"></span></label>
+          <label class="f">Overtime, weekend &amp; holidays
+            <span class="unit" data-unit="×"><input type="number" data-key="ot_holiday" min="0" max="10" step="0.05"></span></label>
+          <label class="f">Pension
+            <span class="unit" data-unit="%"><input type="number" data-key="pension_rate" data-scale="100" min="0" max="100" step="0.5"></span></label>
+        </div>
+        <fieldset class="group" data-key="weekend"><legend>Weekend days</legend></fieldset>
+        <fieldset class="group" data-key="pension_basis"><legend>Pension is taken from</legend></fieldset>
+        <fieldset class="group" data-key="hourly_basis"><legend>Hourly rate (overtime, lateness) is based on</legend></fieldset>
+        <p class="hint">Weekend days and holidays aren’t payable days. Leave can’t be marked on them, and overtime on them uses the weekend rate.</p>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Base amounts</h2><span class="sub">Monthly, before deductions</span></div>
+        <table id="components" data-set="set_component" data-rm="rm_component"></table>
+        <form class="addrow" id="addComponent" data-set="set_component">
+          <input class="grow" name="name" placeholder="Name, e.g. Special" required aria-label="Component name">
+          <select name="kind" aria-label="Component type">
+            <option value="allowance">Allowance</option><option value="basic">Basic salary</option><option value="wage">Daily wage</option>
+          </select>
+          <input name="amount" type="number" min="0" step="0.01" placeholder="Amount" required aria-label="Amount">
+          <button class="primary">Add</button>
+        </form>
+        <p class="hint">How overtime, lateness and pension use these amounts is set in Pay rules; what leave deducts is set in Leave policy.</p>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Monthly deductions</h2><span class="sub">Loans and other fixed amounts</span></div>
+        <table id="deductions" data-set="set_deduction" data-rm="rm_deduction"></table>
+        <form class="addrow" data-set="set_deduction">
+          <input class="grow" name="name" placeholder="Name, e.g. Bank loan" required aria-label="Deduction name">
+          <input name="amount" type="number" min="0" step="0.01" placeholder="Amount" required aria-label="Amount">
+          <button class="primary">Add</button>
+        </form>
+        <p class="hint">Pension is calculated automatically.</p>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2 id="holTitle">Holidays</h2><button type="button" id="seedYear" data-seed>Add public holidays</button></div>
+        <table id="holidays" data-rm="rm_holiday"></table>
+        <form class="addrow" data-set="add_holiday">
+          <input name="day" type="date" required aria-label="Date">
+          <input class="grow" name="name" placeholder="Name" aria-label="Holiday name">
+          <button class="primary">Add</button>
+        </form>
+        <p class="hint">“Add public holidays” fills in the Maldives public holidays. Hijri dates are calculated estimates
+          and can be a day or two off, so correct them after the moon sighting.</p>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Leave policy</h2><span class="sub">% of each daily rate deducted per leave day</span></div>
+        <table id="policy"></table>
+        <form class="addrow" id="addLeaveType">
+          <input class="grow" name="name" placeholder="New leave type" required aria-label="Leave type name">
+          <input name="cut_basic" type="number" min="0" max="100" step="1" placeholder="Basic %" aria-label="Basic deducted, percent">
+          <input name="cut_wage" type="number" min="0" max="100" step="1" placeholder="Wage %" aria-label="Daily wage deducted, percent">
+          <input name="cut_allowance" type="number" min="0" max="100" step="1" placeholder="Allow. %" aria-label="Allowances deducted, percent">
+          <input name="yearly_cap" type="number" min="0" step="1" placeholder="Days" aria-label="Days per year">
+          <button class="primary">Add</button>
+        </form>
+        <p class="hint">0% means fully paid. Leave days per year empty for no limit; days past the limit are deducted as unpaid.</p>
+      </section>
+    </div>
+  </div>
+
+  <section class="card slip" aria-labelledby="slipTitle">
+    <div class="card-head"><h2 id="slipTitle">Payslip estimate</h2><span class="sub" id="slipSub"></span></div>
+    <div id="slip"></div>
+  </section>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const money = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmt = v => (v < 0 ? '−' : '') + money.format(Math.abs(v));
+const hrs = v => +Number(v).toFixed(2);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const COLORS = { annual: '#2f6fdb', fol: '#8b5cf6', sick: '#d97706', official: '#0d9488', maternity: '#db2777',
+                 paternity: '#4f46e5', circumcision: '#16a34a', unpaid: '#dc2626', holiday: '#78716c' };
+const LABELS = { annual: 'Annual', fol: 'Family obligation', sick: 'Sick', official: 'Official', maternity: 'Maternity',
+                 paternity: 'Paternity', circumcision: 'Circumcision', unpaid: 'Unpaid', holiday: 'Holiday' };
+const MAIN_TYPES = ['annual', 'sick', 'fol', 'official', 'unpaid'];  // the rest go in "More"
+const ALWAYS_SHOWN_BALANCES = ['annual', 'sick', 'fol'];
+const KINDS = { basic: 'Basic salary', wage: 'Daily wage', allowance: 'Allowance' };
+const PALETTE = ['#2f6fdb', '#8b5cf6', '#d97706', '#0d9488', '#db2777', '#4f46e5', '#16a34a', '#0891b2', '#ca8a04'];
+const label = t => LABELS[t] ?? t.charAt(0).toUpperCase() + t.slice(1);
+const color = t => COLORS[t] ?? PALETTE[[...t].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 0) % PALETTE.length];
+const pad = n => String(n).padStart(2, '0');
+const isoDate = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parseDate = s => new Date(s + 'T00:00');
+const short = (s, opts = {}) => parseDate(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...opts });
+
+let S, month, brush = 'annual', tab = null;
+
+async function api(path, body) {
+  const res = await fetch(path, body === undefined ? {} :
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({ error: res.statusText }));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data.result;
+}
+
+async function load(full = true) {
+  S = await api(`/api/state?month=${month}`);
+  if (tab === null) setTab(S.components.length ? 'period' : 'setup');
+  renderSlip(); renderCalendar(); renderBalances();
+  if (full) { renderBrush(); renderMonthly(); renderSettings(); }
+}
+
+// Run an action, then refresh. full=true also redraws the settings tables.
+async function act(name, body, full = false) {
+  try {
+    const r = await api(`/api/${name}`, body);
+    await load(full);
+    return r ?? true;
+  } catch (e) { toast(e.message, true); }
+}
+
+let toastTimer;
+function toast(msg, error = false) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.toggle('error', error);
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 4000);
+}
+
+function setTab(name) {
+  tab = name;
+  for (const b of document.querySelectorAll('[role=tab]')) {
+    const on = b.dataset.tab === name;
+    b.setAttribute('aria-selected', on);
+    b.tabIndex = on ? 0 : -1;
+    document.getElementById(b.getAttribute('aria-controls')).hidden = !on;
+  }
+}
+
+function renderBrush() {
+  const names = S.leave_types.map(t => t.name);
+  if (![...names, 'holiday'].includes(brush)) brush = names[0];
+  const main = [...names.filter(n => MAIN_TYPES.includes(n)), 'holiday'], other = names.filter(n => !MAIN_TYPES.includes(n));
+  $('#brush').innerHTML = main.map(t => `<label class="chip" style="--c:${color(t)}">
+      <input type="radio" name="brush" value="${esc(t)}" ${t === brush ? 'checked' : ''}>${esc(label(t))}</label>`).join('') +
+    (other.length ? `<select class="more" aria-label="Other leave types"><option value="">More…</option>${other
+      .map(o => `<option value="${esc(o)}" ${o === brush ? 'selected' : ''}>${esc(label(o))}</option>`).join('')}</select>` : '');
+  syncBrush();
+}
+
+function syncBrush() {
+  $('#cal').style.setProperty('--brush', color(brush));
+  for (const r of document.querySelectorAll('#brush input')) r.checked = r.value === brush;
+  const more = $('#brush .more');
+  if (!more) return;
+  const on = [...more.options].some(o => o.value === brush);
+  more.classList.toggle('on', on);
+  more.style.setProperty('--c', on ? color(brush) : 'var(--muted)');
+  more.value = on ? brush : '';
+}
+
+function renderCalendar() {
+  const c = S.calc, today = isoDate(new Date()), start = parseDate(c.start), end = parseDate(c.end);
+  const hol = Object.fromEntries(c.period_holidays.map(([d, name]) => [d, name || 'Holiday']));
+  const lv = Object.fromEntries(c.leave_dates.map(([d, t, days]) => [d, { t, days }]));
+  $('#calSub').textContent = `${short(c.start)} – ${short(c.end)}`;
+  const ws = S.settings.week_start;
+  let html = weekOrder().map(i => `<div class="dow">${DAY_NAMES[i].slice(0, 3)}</div>`).join('');
+  html += '<div></div>'.repeat(((start.getDay() + 6) % 7 - ws + 7) % 7);
+  for (const date = new Date(start); date <= end; date.setDate(date.getDate() + 1)) {
+    const iso = isoDate(date), d = date.getDate(), l = lv[iso];
+    const mon = d === 1 || iso === c.start ? ` <small>${date.toLocaleDateString('en-GB', { month: 'short' })}</small>` : '';
+    const cls = ['day'];
+    let text = '';
+    if (hol[iso]) { cls.push('off'); text = hol[iso]; }
+    else if (S.settings.weekend.includes((date.getDay() + 6) % 7)) cls.push('off');
+    if (l) { cls.push('leave'); if (l.days === 0.5) cls.push('half'); text = label(l.t) + (l.days === 0.5 ? ' · ½' : ''); }
+    if (iso === today) cls.push('today');
+    const name = date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+    html += `<button type="button" class="${cls.join(' ')}" style="--c:${l ? color(l.t) : 'transparent'}" data-day="${iso}"
+      aria-label="${esc(name + (text ? ', ' + text : ''))}"><span class="n">${d}${mon}</span><span class="t">${esc(text)}</span></button>`;
+  }
+  $('#cal').innerHTML = html;
+}
+
+function renderSlip() {
+  const c = S.calc, r = S.settings, cur = `<span class="cur">${esc(r.currency)}</span>`;
+  const row = (a, b, v, cls = '') => `<tr class="${cls}"><td>${a}</td><td class="num sub">${b ?? ''}</td>
+    <td class="num ${typeof v === 'number' && v < 0 ? 'neg' : ''}">${typeof v === 'number' ? fmt(v) : v ?? ''}</td></tr>`;
+  const sec = (a, b = '', v = '') => `<tr class="sec"><td>${a}</td><td class="num">${b}</td><td class="num">${v}</td></tr>`;
+  const monthName = parseDate(month + '-01').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+
+  $('#period').textContent = `${short(c.start)} – ${short(c.end, { year: 'numeric' })}`;
+  $('#slipSub').textContent = monthName;
+  const warn = c.no_holidays.map(y => `<div class="warn"><span>No holidays set for ${y}, so payable days may be too high.</span>
+    <button type="button" data-seed="${y}">Add ${y} holidays</button></div>`).join('');
+
+  if (!c.rows.length) {
+    $('#net').textContent = '–';
+    $('#slip').innerHTML = warn + `<div class="empty-state"><h3>Set up your salary</h3>
+      <p>Add your basic salary, daily wage and allowances to see this month’s estimate.</p>
+      <button type="button" class="primary" data-goto-setup>Set up salary</button></div>`;
+    return;
+  }
+  $('#net').innerHTML = cur + fmt(c.net);
+
+  let h = warn + `<p class="equation">${c.days} days − ${c.weekend_days} ${weekendNoun()} − ${c.holidays} holidays = <b>${c.payable} payable days</b></p>`;
+  h += `<table><thead><tr><th>Payment</th><th class="num">Base</th><th class="num">Amount</th></tr></thead><tbody>`;
+  for (const [name, base, paid] of c.rows) h += row(esc(name), fmt(base), paid);
+  if (c.late) h += row('Late', `${hrs(c.late_hours * 60)} min`, -c.late);
+  if (c.ot) h += row('Overtime', `${hrs(c.ot_hours)} h`, c.ot);
+  h += row('Gross pay', '', c.gross, 'total');
+  h += sec('Deductions');
+  h += row(`Pension ${hrs(r.pension_rate * 100)}%`, `of ${fmt(c.pension_base)}`, -c.pension);
+  let total = c.pension;
+  for (const [n, a] of c.deductions) { h += row(esc(n), '', -a); total += a; }
+  h += row('Total deductions', '', -total, 'total') + '</tbody></table>';
+  h += `<div class="netbox"><span>Net pay</span><strong>${cur}${fmt(c.net)}</strong></div>`;
+  if (c.leave.length) {
+    h += `<table class="leave-sum"><thead><tr><th>Leave deducted</th><th class="num">Days</th><th class="num">Amount</th></tr></thead><tbody>`;
+    for (const [t, d, a] of c.leave) h += row(esc(label(t)), hrs(d), a);
+    h += '</tbody></table><p class="hint">Already included in the amounts above.</p>';
+  }
+  $('#slip').innerHTML = h;
+}
+
+function renderMonthly() {
+  const c = S.calc, r = S.settings;
+  $('#otHolidayLabel').textContent = `Overtime, ${weekendNoun()} & holidays`;
+  $('#ot_normal').value = c.ot_normal || '';
+  $('#ot_holiday').value = c.ot_holiday || '';
+  $('#late_min').value = c.late_hours ? hrs(c.late_hours * 60) : '';
+  $('#rates').textContent = `Hourly rate ${r.currency} ${fmt(c.hourly)}. Overtime pays ×${r.ot_normal} on working days and ×${r.ot_holiday} on ${weekendNoun()} and holidays.`;
+}
+
+function renderBalances() {
+  $('#balSub').textContent = `1 Jan – ${short(S.calc.end, { year: 'numeric' })}`;
+  $('#balances').innerHTML = S.leave_types.map(t => {
+    const u = S.calc.used[t.name] || 0;
+    if (!u && !(t.cap && ALWAYS_SHOWN_BALANCES.includes(t.name))) return '';
+    const over = t.cap && u > t.cap;
+    return `<div class="bal" style="--c:${over ? 'var(--neg)' : color(t.name)};--p:${t.cap ? Math.min(100, u / t.cap * 100) : 0}%">
+      <span>${esc(label(t.name))}</span>
+      <span class="v ${over ? 'neg' : ''}"><b>${hrs(u)}</b>${t.cap ? ` / ${t.cap}` : ` day${u === 1 ? '' : 's'}`}</span>
+      <i class="${t.cap ? '' : 'none'}"></i></div>`;
+  }).join('');
+}
+
+function amountTable(rows, withKind, noun) {
+  if (!rows.length) return `<tr><td class="empty">No ${noun} yet. Add one below.</td></tr>`;
+  const kindSelect = (k, name) => `<select aria-label="${esc(name)} type">${Object.entries(KINDS)
+    .map(([v, l]) => `<option value="${v}" ${v === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+  return `<thead><tr><th>Name</th>${withKind ? '<th>Type</th>' : ''}<th class="num">Monthly</th><th></th></tr></thead><tbody>` +
+    rows.map(r => `<tr data-name="${esc(r.name)}"><td>${esc(r.name)}</td>${withKind ? `<td>${kindSelect(r.kind, r.name)}</td>` : ''}
+      <td class="num"><input class="amt" type="number" min="0" step="0.01" value="${r.amount}" aria-label="${esc(r.name)} amount"></td>
+      <td class="num"><button type="button" class="icon" data-body="${esc(JSON.stringify({ name: r.name }))}"
+        aria-label="Remove ${esc(r.name)}">✕</button></td></tr>`).join('') +
+    `</tbody><tfoot><tr><td colspan="${withKind ? 2 : 1}">Total</td><td class="num total-amt">${fmt(rows.reduce((s, r) => s + r.amount, 0))}</td><td></td></tr></tfoot>`;
+}
+
+const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const weekendNoun = () => S.settings.weekend.length === 1 ? DAY_NAMES[S.settings.weekend[0]] + 's' : 'weekend days';
+const weekOrder = () => Array.from({ length: 7 }, (_, i) => (S.settings.week_start + i) % 7);
+const capitalize = t => t.charAt(0).toUpperCase() + t.slice(1);
+
+function renderRules() {
+  const r = S.settings, ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : { 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th');
+  const wsSel = $('#weekStart');
+  if (!wsSel.options.length) wsSel.innerHTML = DAY_NAMES.map((n, i) => `<option value="${i}">${n}</option>`).join('');
+  const sel = $('#periodEnd');
+  if (!sel.options.length) sel.innerHTML = '<option value="0">Calendar month (1st to last day)</option>' +
+    Array.from({ length: 27 }, (_, i) => i + 1).map(d => `<option value="${d}">${ord(d + 1)} to ${ord(d)}</option>`).join('');
+  for (const el of document.querySelectorAll('#rules [data-key]:not(fieldset)'))
+    el.value = el.dataset.scale ? hrs(r[el.dataset.key] * el.dataset.scale) : r[el.dataset.key];
+  const groups = { weekend: weekOrder().map(i => [i, DAY_NAMES[i].slice(0, 3)]), pension_basis: Object.entries(KINDS), hourly_basis: Object.entries(KINDS) };
+  for (const [key, opts] of Object.entries(groups)) {
+    const fs = $(`#rules fieldset[data-key=${key}]`), legend = fs.querySelector('legend').outerHTML;
+    fs.innerHTML = legend + opts.map(([v, l]) => `<label class="chip"><input type="checkbox" value="${v}"
+      ${r[key].map(String).includes(String(v)) ? 'checked' : ''}>${esc(l)}</label>`).join('');
+  }
+}
+
+function renderSettings() {
+  renderRules();
+  const year = month.slice(0, 4);
+  $('#components').innerHTML = amountTable(S.components, true, 'base amounts');
+  $('#deductions').innerHTML = amountTable(S.deductions, false, 'deductions');
+  $('#holTitle').textContent = `Holidays ${year}`;
+  $('#holidays').innerHTML = S.holidays.length ? S.holidays.map(h => `<tr>
+      <td class="num" style="text-align:left;width:7.5rem">${short(h.day, { weekday: 'short' })}</td>
+      <td>${esc(h.name || 'Holiday')}</td><td class="num"><button type="button" class="icon"
+        data-body="${esc(JSON.stringify({ day: h.day }))}" aria-label="Remove ${esc(h.name || h.day)}">✕</button></td></tr>`).join('')
+    : `<tr><td class="empty">No holidays for ${year} yet. Use “Add public holidays” or add one below.</td></tr>`;
+  $('#policy').innerHTML = `<thead><tr><th>Leave</th><th class="num">Basic</th><th class="num">Wage</th>
+    <th class="num">Allow.</th><th class="num" title="Days per year">Days/yr</th><th></th></tr></thead><tbody>` +
+    S.leave_types.map(t => `<tr data-name="${esc(t.name)}">
+      <td><span class="chip" style="--c:${color(t.name)};border:0;padding:0;min-height:0;background:none">${esc(label(t.name))}</span></td>
+      ${['cut_basic', 'cut_wage', 'cut_allowance'].map(f => `<td class="num"><span class="unit sm" data-unit="%"><input class="pct"
+        data-f="${f}" type="number" min="0" max="100" step="1" value="${hrs(t[f] * 100)}"
+        aria-label="${esc(label(t.name))}: ${f.slice(4)} deducted, percent"></span></td>`).join('')}
+      <td class="num"><input class="cap" type="number" min="0" step="1" value="${t.cap ?? ''}" placeholder="–"
+        aria-label="${esc(label(t.name))}: days per year"></td>
+      <td class="num">${t.name === 'unpaid' ? '' : `<button type="button" class="icon" data-rm-type
+        aria-label="Remove ${esc(label(t.name))} leave">✕</button>`}</td></tr>`).join('') + '</tbody>';
+}
+
+// ---- events
+const tablist = $('.tabs');
+tablist.addEventListener('click', e => { const b = e.target.closest('[role=tab]'); if (b) setTab(b.dataset.tab); });
+tablist.addEventListener('keydown', e => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const tabs = [...tablist.querySelectorAll('[role=tab]')], i = tabs.findIndex(t => t.dataset.tab === tab);
+  const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+  setTab(next.dataset.tab); next.focus();
+});
+
+$('#brush').addEventListener('change', e => { if (e.target.value) { brush = e.target.value; syncBrush(); } });
+
+$('#cal').addEventListener('click', async e => {
+  const b = e.target.closest('.day');
+  if (!b) return;
+  const day = b.dataset.day;
+  if (brush === 'holiday') {
+    if (S.calc.period_holidays.some(([d]) => d === day)) return act('rm_holiday', { day }, true);
+    const name = prompt('Holiday name', '');
+    if (name !== null) act('add_holiday', { day, name }, true);
+    return;
+  }
+  const half = $('#half').checked, cur = S.calc.leave_dates.find(([d]) => d === day);
+  if (cur && cur[1] === brush && (cur[2] === 0.5) === half) return act('rm_leave', { start: day });
+  const skipped = await act('add_leave', { leave_type: brush, start: day, half });
+  if (skipped?.length) toast(`${capitalize(weekendNoun())} and holidays aren’t payable days, so no leave is needed.`);
+});
+
+for (const id of ['ot_normal', 'ot_holiday', 'late_min']) {
+  $('#' + id).addEventListener('change', e => {
+    const v = Number(e.target.value || 0);
+    act('set_monthly', id === 'late_min' ? { month, late_hours: v / 60 } : { month, [id]: v });
+  });
+}
+
+for (const t of document.querySelectorAll('table[data-rm]')) {
+  t.addEventListener('change', e => {
+    const tr = e.target.closest('tr[data-name]');
+    if (!tr) return;
+    const body = { name: tr.dataset.name, amount: tr.querySelector('.amt').value };
+    const kind = tr.querySelector('select');
+    if (kind) body.kind = kind.value;
+    const total = t.querySelector('.total-amt');
+    if (total) total.textContent = fmt([...t.querySelectorAll('.amt')].reduce((s, i) => s + Number(i.value || 0), 0));
+    act(t.dataset.set, body);
+  });
+  t.addEventListener('click', e => {
+    const b = e.target.closest('[data-body]');
+    if (b && confirm(`Remove ${b.getAttribute('aria-label').replace(/^Remove /, '')}?`)) act(t.dataset.rm, JSON.parse(b.dataset.body), true);
+  });
+}
+
+$('#rules').addEventListener('change', async e => {
+  const el = e.target.closest('fieldset[data-key]') || e.target.closest('[data-key]');
+  if (!el) return;
+  const value = el.tagName === 'FIELDSET' ? [...el.querySelectorAll('input:checked')].map(i => i.value).join(',')
+    : el.dataset.scale ? Number(el.value) / el.dataset.scale : el.value;
+  if (!await act('set_settings', { [el.dataset.key]: value }, true)) renderRules();  // invalid: show saved values again
+});
+
+const leaveTypeBody = (name, get) => ({ name, cut_basic: Number(get('cut_basic') || 0) / 100,
+  cut_wage: Number(get('cut_wage') || 0) / 100, cut_allowance: Number(get('cut_allowance') || 0) / 100, yearly_cap: get('yearly_cap') });
+$('#policy').addEventListener('change', e => {
+  const tr = e.target.closest('tr[data-name]');
+  if (tr) act('set_leave_type', leaveTypeBody(tr.dataset.name,
+    f => f === 'yearly_cap' ? tr.querySelector('.cap').value : tr.querySelector(`[data-f=${f}]`).value));
+});
+$('#policy').addEventListener('click', e => {
+  const b = e.target.closest('[data-rm-type]');
+  const name = b?.closest('tr').dataset.name;
+  if (b && confirm(`Remove ${label(name)} leave?`)) act('rm_leave_type', { name }, true);
+});
+$('#addLeaveType').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  if (await act('set_leave_type', leaveTypeBody(f.get('name'), k => f.get(k)), true)) e.target.reset();
+});
+
+for (const f of document.querySelectorAll('form[data-set]')) {
+  f.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (await act(f.dataset.set, Object.fromEntries(new FormData(f)), true)) { f.reset(); f.querySelector('input').focus(); }
+  });
+}
+
+document.addEventListener('click', async e => {
+  if (e.target.closest('[data-goto-setup]')) {
+    setTab('setup');
+    $('#addComponent [name=name]').focus();
+    return;
+  }
+  const b = e.target.closest('[data-seed]');
+  if (!b) return;
+  const year = Number(b.dataset.seed || month.slice(0, 4));
+  if (await act('seed_holidays', { year }, true))
+    toast(`Added ${year} public holidays. Check the Hijri dates against the official announcement.`);
+});
+
+function setMonth(v) {
+  month = v;
+  history.replaceState(null, '', '#' + v);
+  $('#month').value = v;
+  load().catch(e => toast(e.message, true));
+}
+$('#month').addEventListener('change', e => e.target.value && setMonth(e.target.value));
+const shift = k => {
+  const [y, m] = month.split('-').map(Number), d = new Date(y, m - 1 + k, 1);
+  setMonth(`${d.getFullYear()}-${pad(d.getMonth() + 1)}`);
+};
+$('#prev').onclick = () => shift(-1);
+$('#next').onclick = () => shift(1);
+
+const now = new Date();
+setMonth(/^#\d{4}-\d{2}$/.test(location.hash) ? location.hash.slice(1) : `${now.getFullYear()}-${pad(now.getMonth() + 1)}`);
+</script>
+</body>
+</html>
